@@ -10,7 +10,7 @@ drf-spectacular-sidecar~=2024.1
 
 gunicorn~=22.0
 # whitenoise~=6.7
-
+django-axes
 redis~=5.0
 python-dotenv
 pillow

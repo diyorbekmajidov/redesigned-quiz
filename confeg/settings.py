@@ -11,6 +11,7 @@ https://docs.djangoproject.com/en/5.2/ref/settings/
 """
 
 from pathlib import Path
+from datetime import timedelta
 import os
 from django.contrib.messages import constants as messages
 
@@ -52,6 +53,8 @@ INSTALLED_APPS = [
 
     'rest_framework',
     'corsheaders',
+
+    'axes',
     # Local apps
     'main',
     'student',
@@ -80,8 +83,17 @@ MIDDLEWARE = [
     'django.contrib.auth.middleware.AuthenticationMiddleware',
     'django.contrib.messages.middleware.MessageMiddleware',
     'django.middleware.clickjacking.XFrameOptionsMiddleware',
-    'student.middleware.StudentAuthMiddleware'
+    'student.middleware.StudentAuthMiddleware',
+    'axes.middleware.AxesMiddleware',
 ]
+
+AUTHENTICATION_BACKENDS = [
+    'axes.backends.AxesStandaloneBackend',
+    'django.contrib.auth.backends.ModelBackend',
+]
+AXES_FAILURE_LIMIT = int(os.getenv('AXES_FAILURE_LIMIT', '5'))
+AXES_COOLOFF_TIME = timedelta(seconds=int(os.getenv('AXES_COOLOFF_TIME', '900')))
+AXES_SENSITIVE_PARAMETERS = ['username', 'ip_address', 'otp_token']
 
 ROOT_URLCONF = 'confeg.urls'
 
