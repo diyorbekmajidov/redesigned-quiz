@@ -1,13 +1,18 @@
+from collections import defaultdict
+from datetime import timedelta
+from itertools import groupby
+import json
+
 from django.views.generic import TemplateView, ListView, DetailView
 from django.shortcuts import render, redirect, get_object_or_404
 from django.http import JsonResponse
-from django.db.models import Avg, Q
+from django.db.models import Avg, Count, Q, Sum, Value
+from django.db.models.functions import Coalesce, TruncMonth
 from django.core.paginator import Paginator
 from django.contrib import messages
 from django.contrib.admin.views.decorators import staff_member_required
 from django.utils.decorators import method_decorator
-from collections import defaultdict
-import json
+from django.utils.timezone import now as timezone_now
 
 
 class StudentLoginRequiredMixin:
@@ -646,10 +651,8 @@ class AdminPsychologicalStatisticsView(TemplateView):
 
     def get_context_data(self, **kwargs):
         context = super().get_context_data(**kwargs)
-        from main.models import (
-            PsychologicalResult, PsychologicalScaleResult,
-            Quiz
-        )
+        from django.db.models import Prefetch
+        from main.models import PsychologicalResult, PsychologicalScaleResult, Quiz
         from student.models import Student, StudentGroup
 
         # ── GET params ──
@@ -658,32 +661,31 @@ class AdminPsychologicalStatisticsView(TemplateView):
         selected_level    = self.request.GET.get('level', '')
         selected_group_id = self.request.GET.get('group', '')
 
-        # ── Base queryset ──
-        qs = PsychologicalResult.objects.select_related(
-            'attempt__student__group',
-            'attempt__quiz',
-        ).prefetch_related(
-            'scale_results__category',
-            'scale_results__scale',
-        ).order_by('-created_at')
-
+        filters = {}
         if selected_quiz_id:
-            qs = qs.filter(attempt__quiz__id=selected_quiz_id)
+            filters['attempt__quiz_id'] = selected_quiz_id
         if selected_faculty:
-            qs = qs.filter(attempt__student__faculty=selected_faculty)
+            filters['attempt__student__faculty'] = selected_faculty
         if selected_level:
-            qs = qs.filter(attempt__student__level=selected_level)
+            filters['attempt__student__level'] = selected_level
         if selected_group_id:
-            qs = qs.filter(attempt__student__group__id=selected_group_id)
+            filters['attempt__student__group_id'] = selected_group_id
 
-        total_results = qs.count()
+        results = PsychologicalResult.objects.filter(**filters)
+        scale_results = PsychologicalScaleResult.objects.filter(
+            **{f'result__{field}': value for field, value in filters.items()}
+        )
+        categorized_results = scale_results.filter(category__isnull=False)
 
-        # ── Color counts ──
+        # ── Color counts and faculty distribution ──
         color_counts = defaultdict(int)
-        for result in qs:
-            for sr in result.scale_results.all():
-                if sr.category:
-                    color_counts[sr.category.color] += 1
+        faculty_counts = defaultdict(dict)
+        for faculty, color, count in (
+            categorized_results.values_list('result__attempt__student__faculty', 'category__color')
+            .annotate(count=Count('pk'))
+        ):
+            faculty_counts[faculty][color] = count
+            color_counts[color] += count
 
         total_color = sum(color_counts.values()) or 1
 
@@ -692,115 +694,78 @@ class AdminPsychologicalStatisticsView(TemplateView):
 
         # ── Color chart data (donut) ──
         color_chart_data = {
-            'labels': ['Yashil', 'Sariq', "To'q sariq", 'Qizil'],
-            'values': [
-                color_counts['green'],
-                color_counts['yellow'],
-                color_counts['orange'],
-                color_counts['red'],
-            ],
-            'percentages': [
-                pct(color_counts['green']),
-                pct(color_counts['yellow']),
-                pct(color_counts['orange']),
-                pct(color_counts['red']),
-            ],
+            'labels': list(self.COLOR_LABELS.values()),
+            'values': [color_counts[color] for color in self.COLOR_LABELS],
+            'percentages': [pct(color_counts[color]) for color in self.COLOR_LABELS],
         }
 
         # ── Timeline data (last 10 months) ──
-        from django.utils import timezone
-        from datetime import timedelta
+        now = timezone_now()
+        month_start = now.replace(day=1, hour=0, minute=0, second=0, microsecond=0)
+        months = [month_start]
+        for _ in range(9):
+            month_start = (month_start - timedelta(days=1)).replace(day=1)
+            months.append(month_start)
+        months.reverse()
 
-        timeline_labels = []
-        tl_green = []
-        tl_yellow = []
-        tl_orange = []
-        tl_red = []
-
-        now = timezone.now()
-        for i in range(9, -1, -1):
-            month_start = (now.replace(day=1) - timedelta(days=i * 30)).replace(
-                day=1, hour=0, minute=0, second=0, microsecond=0
+        monthly_counts = {
+            (month, color): count
+            for month, color, count in (
+                categorized_results.filter(result__created_at__gte=months[0], result__created_at__lt=now)
+                .annotate(month=TruncMonth('result__created_at', tzinfo=now.tzinfo))
+                .values_list('month', 'category__color')
+                .annotate(count=Count('pk'))
             )
-            if i == 0:
-                month_end = now
-            else:
-                next_month = (month_start.replace(day=28) + timedelta(days=4))
-                month_end = next_month.replace(day=1, hour=0, minute=0, second=0, microsecond=0)
-
-            label = month_start.strftime('%b %Y')
-            timeline_labels.append(label)
-
-            month_qs = qs.filter(created_at__gte=month_start, created_at__lt=month_end)
-
-            mc = defaultdict(int)
-            for r in month_qs.prefetch_related('scale_results__category'):
-                for sr in r.scale_results.all():
-                    if sr.category:
-                        mc[sr.category.color] += 1
-
-            tl_green.append(mc['green'])
-            tl_yellow.append(mc['yellow'])
-            tl_orange.append(mc['orange'])
-            tl_red.append(mc['red'])
-
+        }
+        timeline_labels = [month.strftime('%b %Y') for month in months]
         timeline_chart_data = {
             'labels': timeline_labels,
-            'green': tl_green,
-            'yellow': tl_yellow,
-            'orange': tl_orange,
-            'red': tl_red,
+            **{
+                color: [monthly_counts.get((month, color), 0) for month in months]
+                for color in self.COLOR_LABELS
+            },
         }
 
         # ── Scale stats ──
-        quizzes_qs = Quiz.objects.filter(quiz_type='psychological')
+        scale_rows = scale_results.filter(scale__quiz__quiz_type='psychological')
         if selected_quiz_id:
-            quizzes_qs = quizzes_qs.filter(id=selected_quiz_id)
+            scale_rows = scale_rows.filter(scale__quiz_id=selected_quiz_id)
+        scale_rows = (
+            scale_rows.annotate(
+                category_name=Coalesce('category__name', Value('Nomalum')),
+                category_color=Coalesce('category__color', Value('none')),
+            )
+            .values('scale_id', 'scale__name', 'category_name', 'category_color')
+            .annotate(count=Count('pk'), score_sum=Sum('total_score'))
+            .order_by(
+                '-scale__quiz__created_at', 'scale__order', 'scale_id',
+                '-count', 'category_name', 'category_color',
+            )
+        )
 
         scale_stats = []
-        scale_bar_labels = []
-        scale_bar_avg = []
-
-        for quiz in quizzes_qs:
-            for scale in quiz.psychological_scales.prefetch_related('categories').all():
-                sr_qs = PsychologicalScaleResult.objects.filter(
-                    scale=scale,
-                    result__in=qs,
-                ).select_related('category')
-
-                total_sr = sr_qs.count()
-                if total_sr == 0:
-                    continue
-
-                avg_score = sr_qs.aggregate(a=Avg('total_score'))['a'] or 0
-                scale_bar_labels.append(f"{scale.name[:25]}")
-                scale_bar_avg.append(round(avg_score, 1))
-
-                cat_counts = defaultdict(int)
-                for sr in sr_qs:
-                    cat_name = sr.category.name if sr.category else 'Nomalum'
-                    cat_color = sr.category.color if sr.category else 'none'
-                    cat_counts[(cat_name, cat_color)] += 1
-
-                cat_stats_list = []
-                for (name, color), count in sorted(cat_counts.items(), key=lambda x: -x[1]):
-                    cat_stats_list.append({
-                        'category_name': name,
-                        'color': color,
-                        'count': count,
-                        'pct': round(count / total_sr * 100, 1),
-                    })
-
-                scale_stats.append({
-                    'scale_name': scale.name,
-                    'total_results': total_sr,
-                    'avg_score': round(avg_score, 1),
-                    'category_stats': cat_stats_list,
-                })
+        for _, rows in groupby(scale_rows, key=lambda row: row['scale_id']):
+            categories = list(rows)
+            total_sr = sum(row['count'] for row in categories)
+            score_sum = sum(row['score_sum'] for row in categories)
+            scale_stats.append({
+                'scale_name': categories[0]['scale__name'],
+                'total_results': total_sr,
+                'avg_score': round(score_sum / total_sr, 1),
+                'category_stats': [
+                    {
+                        'category_name': row['category_name'],
+                        'color': row['category_color'],
+                        'count': row['count'],
+                        'pct': round(row['count'] / total_sr * 100, 1),
+                    }
+                    for row in categories
+                ],
+            })
 
         scale_chart_data = {
-            'labels': scale_bar_labels,
-            'avg_scores': scale_bar_avg,
+            'labels': [scale['scale_name'][:25] for scale in scale_stats],
+            'avg_scores': [scale['avg_score'] for scale in scale_stats],
         }
 
         # ── Faculty stats ──
@@ -815,64 +780,49 @@ class AdminPsychologicalStatisticsView(TemplateView):
             .distinct().exclude(level__isnull=True).exclude(level='')
             .order_by('level')
         )
-        faculty_labels = []
-        fac_green = []; fac_yellow = []; fac_orange = []; fac_red = []
-
-        for faculty in faculties_list:
-            fac_qs = qs.filter(attempt__student__faculty=faculty)
-            if not fac_qs.exists():
-                continue
-            fmc = defaultdict(int)
-            for r in fac_qs.prefetch_related('scale_results__category'):
-                for sr in r.scale_results.all():
-                    if sr.category:
-                        fmc[sr.category.color] += 1
-            if sum(fmc.values()) == 0:
-                continue
-            short = faculty[:15] + '…' if len(faculty) > 15 else faculty
-            faculty_labels.append(short)
-            fac_green.append(fmc['green'])
-            fac_yellow.append(fmc['yellow'])
-            fac_orange.append(fmc['orange'])
-            fac_red.append(fmc['red'])
-
+        chart_faculties = [faculty for faculty in faculties_list if faculty in faculty_counts]
         faculty_chart_data = {
-            'labels': faculty_labels,
-            'green': fac_green,
-            'yellow': fac_yellow,
-            'orange': fac_orange,
-            'red': fac_red,
+            'labels': [faculty[:15] + '…' if len(faculty) > 15 else faculty for faculty in chart_faculties],
+            **{
+                color: [faculty_counts[faculty].get(color, 0) for faculty in chart_faculties]
+                for color in self.COLOR_LABELS
+            },
         }
-        faculty_stats = bool(faculty_labels)
 
         # ── Group stats ──
         groups_qs = StudentGroup.objects.all()
-        group_labels = []; group_values = []
-        for g in groups_qs:
-            cnt = qs.filter(attempt__student__group=g).count()
-            if cnt > 0:
-                group_labels.append(g.group_name[:12])
-                group_values.append(cnt)
+        group_counts = dict(
+            results.order_by().values_list('attempt__student__group_id').annotate(count=Count('pk'))
+        )
+        total_results = sum(group_counts.values())
+        chart_groups = [group for group in groups_qs if group.pk in group_counts]
 
         group_chart_data = {
-            'labels': group_labels,
-            'values': group_values,
+            'labels': [group.group_name[:12] for group in chart_groups],
+            'values': [group_counts[group.pk] for group in chart_groups],
         }
 
         # ── Recent results (last 30) ──
+        recent_results = results.select_related(
+            'attempt__student__group', 'attempt__quiz',
+        ).prefetch_related(
+            Prefetch(
+                'scale_results',
+                queryset=PsychologicalScaleResult.objects.filter(category__isnull=False).select_related('category'),
+            )
+        )[:30]
         recent_list = []
-        for r in qs[:30]:
+        for r in recent_results:
             student = r.attempt.student
             grp = student.group
 
             tags = []
             for sr in r.scale_results.all():
-                if sr.category:
-                    tags.append({
-                        'color': sr.category.color,
-                        'icon': self.COLOR_ICONS.get(sr.category.color, '⚪'),
-                        'label': sr.category.name,
-                    })
+                tags.append({
+                    'color': sr.category.color,
+                    'icon': self.COLOR_ICONS.get(sr.category.color, '⚪'),
+                    'label': sr.category.name,
+                })
 
             recent_list.append({
                 'id': r.id,
@@ -890,7 +840,7 @@ class AdminPsychologicalStatisticsView(TemplateView):
             'quizzes': Quiz.objects.filter(quiz_type='psychological', is_active=True),
             'faculties': faculties_list,
             'levels': levels_list,
-            'groups': StudentGroup.objects.all(),
+            'groups': groups_qs,
             # selected values
             'selected_quiz_id': selected_quiz_id,
             'selected_faculty': selected_faculty,
@@ -912,7 +862,7 @@ class AdminPsychologicalStatisticsView(TemplateView):
             'timeline_labels': timeline_labels,
             # scale cards
             'scale_stats': scale_stats,
-            'faculty_stats': faculty_stats,
+            'faculty_stats': bool(chart_faculties),
             # table
             'recent_results': recent_list,
         })
