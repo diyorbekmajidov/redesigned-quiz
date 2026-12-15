@@ -30,21 +30,16 @@ class HomeView(TemplateView):
     template_name = 'home.html'
     
     def get_context_data(self, **kwargs):
+        from main.models import Quiz
+        from student.models import Student
+
         context = super().get_context_data(**kwargs)
         context['page_title'] = "Psixologik Test Tizimi"
-        
-        # Testlar statistikasi (umumiy)
-        from main.models import Quiz
-        context['total_quizzes'] = Quiz.objects.filter(is_active=True).count()
-        context['psychological_tests'] = Quiz.objects.filter(
-            is_active=True,
-            quiz_type='psychological'
-        ).count()
-        context['standard_tests'] = Quiz.objects.filter(
-            is_active=True,
-            quiz_type='standard'
-        ).count()
-        
+        context['total_students'] = Student.objects.count()
+        context.update(Quiz.objects.filter(is_active=True).aggregate(
+            total_quizzes=Count('pk'),
+            psychological_tests=Count('pk', filter=Q(quiz_type='psychological')),
+        ))
         return context
 
 

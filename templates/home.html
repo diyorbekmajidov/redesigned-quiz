@@ -333,24 +333,24 @@
 
 <div class="container home-sections">
     <!-- Stats Section -->
-    <section class="stats-section">
+    <section class="stats-section" aria-label="Platforma statistikasi">
         <div class="container">
-            <div class="row">
-                <div class="col-md-3 col-6 stat-item">
-                    <div class="stat-number" data-count="10000">0</div>
-                    <div class="stat-label">Faol talabalar</div>
+            <div class="row row-cols-2 row-cols-sm-4">
+                <div class="col stat-item">
+                    <div class="stat-number">{{ total_quizzes }}</div>
+                    <div class="stat-label">Faol testlar</div>
                 </div>
-                <div class="col-md-3 col-6 stat-item">
-                    <div class="stat-number" data-count="50">0</div>
-                    <div class="stat-label">Professional testlar</div>
+                <div class="col stat-item">
+                    <div class="stat-number">{{ total_students }}</div>
+                    <div class="stat-label">Talabalar soni</div>
                 </div>
-                <div class="col-md-3 col-6 stat-item">
-                    <div class="stat-number" data-count="25">0</div>
-                    <div class="stat-label">Universitet</div>
+                <div class="col stat-item">
+                    <div class="stat-number">{{ psychological_tests }}</div>
+                    <div class="stat-label">Psixologik testlar</div>
                 </div>
-                <div class="col-md-3 col-6 stat-item">
-                    <div class="stat-number" data-count="95">0</div>
-                    <div class="stat-label">Mamnunlik %</div>
+                <div class="col stat-item">
+                    <div class="stat-number">93%</div>
+                    <div class="stat-label">Mamnunlik</div>
                 </div>
             </div>
         </div>
@@ -650,49 +650,4 @@
         </div>
     </section>
 </div>
-{% endblock %}
-
-{% block extra_js %}
-<script>
-// Counter Animation
-function animateCounter(element) {
-    const target = parseInt(element.dataset.count);
-    const duration = 2000;
-    const step = target / (duration / 16);
-    let current = 0;
-    
-    const timer = setInterval(() => {
-        current += step;
-        if (current >= target) {
-            element.textContent = target.toLocaleString();
-            clearInterval(timer);
-        } else {
-            element.textContent = Math.floor(current).toLocaleString();
-        }
-    }, 16);
-}
-
-// Intersection Observer for counters
-const observer = new IntersectionObserver((entries) => {
-    entries.forEach(entry => {
-        if (entry.isIntersecting) {
-            const counters = entry.target.querySelectorAll('.stat-number');
-            counters.forEach(counter => {
-                if (counter.textContent === '0') {
-                    animateCounter(counter);
-                }
-            });
-            observer.unobserve(entry.target);
-        }
-    });
-}, { threshold: 0.5 });
-
-// Observe stats section
-document.addEventListener('DOMContentLoaded', () => {
-    const statsSection = document.querySelector('.stats-section');
-    if (statsSection) {
-        observer.observe(statsSection);
-    }
-});
-</script>
 {% endblock %}
