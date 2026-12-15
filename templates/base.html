@@ -275,14 +275,6 @@
             border-radius: 6px;
         }
         
-        /* Footer */
-        .footer {
-            background-color: var(--dark-color);
-            color: white;
-            padding: 2rem 0;
-            margin-top: 4rem;
-        }
-        
         /* User profile dropdown */
         .user-profile {
             display: flex;
@@ -486,20 +478,39 @@
     </main>
     
     <!-- Footer -->
-    <footer class="footer app-footer mt-auto">
+    <footer class="app-footer">
         <div class="container">
-            <div class="row">
-                <div class="col-md-6">
-                    <h5><i class="fas fa-brain me-2"></i>Campus Test</h5>
-                    <p class="text-muted">
-                        <!-- ✨ YANGI: Ikki turdagi test haqida -->
-                        Standart va psixologik testlar platformasi
-                    </p>
+            <div class="app-footer-main">
+                <div class="app-footer-brand">
+                    <span class="app-brand-mark" aria-hidden="true"><i class="fas fa-brain"></i></span>
+                    <div>
+                        <strong>Campus Test</strong>
+                        <p>Standart va psixologik testlar platformasi</p>
+                    </div>
                 </div>
-                <div class="col-md-6 text-md-end">
-                    <p class="mb-0">&copy; 2026 Barcha huquqlar himoyalangan <br> Raqamli ta’lim texnologiyalari markazi</p>
-                    <!-- <small class="text-muted">Developed with ❤️</small> -->
-                </div>
+
+                {% if request.resolver_match.url_name != 'quiz_take' %}
+                    <nav class="app-footer-nav" aria-label="Sahifa oxiridagi havolalar">
+                        {% if request.student %}
+                            <a href="{% url 'quiz_list' %}">Testlar</a>
+                            <a href="{% url 'results' %}">Natijalar</a>
+                            <a class="app-footer-action" href="{% url 'dashboard' %}">
+                                Shaxsiy kabinet <i class="fas fa-arrow-right" aria-hidden="true"></i>
+                            </a>
+                        {% else %}
+                            <a href="{% url 'home' %}">Bosh sahifa</a>
+                            <a href="{% url 'home' %}#how-it-works">Qanday ishlaydi?</a>
+                            <a class="app-footer-action" href="{% url 'login' %}">
+                                HEMIS orqali kirish <i class="fas fa-arrow-right" aria-hidden="true"></i>
+                            </a>
+                        {% endif %}
+                    </nav>
+                {% endif %}
+            </div>
+
+            <div class="app-footer-bottom">
+                <p>&copy; {% now "Y" %} Campus Test. Barcha huquqlar himoyalangan.</p>
+                <p>Raqamli ta’lim texnologiyalari markazi</p>
             </div>
         </div>
     </footer>

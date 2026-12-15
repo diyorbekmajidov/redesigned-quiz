@@ -142,9 +142,100 @@ body {
 }
 
 .app-footer {
-    margin-top: 5rem;
-    background: #171b3f;
-    border-top: 1px solid rgba(255, 255, 255, 0.06);
+    --footer-text-muted: #c4c7df;
+    background: radial-gradient(ellipse at top left, #2e3064, transparent 65%), #171b3f;
+    color: #f5f4ff;
+}
+
+.app-footer-main,
+.app-footer-bottom {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    justify-content: space-between;
+}
+
+.app-footer-main {
+    gap: 1.15rem 2rem;
+    padding-block: 1.75rem;
+}
+
+.app-footer-brand {
+    display: flex;
+    align-items: center;
+    gap: 0.75rem;
+}
+
+.app-footer-brand .app-brand-mark {
+    flex: 0 0 2.6rem;
+    width: 2.6rem;
+    height: 2.6rem;
+}
+
+.app-footer-brand strong {
+    font-size: 1.08rem;
+    letter-spacing: -0.02em;
+}
+
+.app-footer-brand p,
+.app-footer-bottom p {
+    margin: 0;
+    color: var(--footer-text-muted);
+}
+
+.app-footer-brand p {
+    font-size: 0.85rem;
+}
+
+.app-footer-nav {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 0.25rem 1.15rem;
+}
+
+.app-footer-nav a {
+    display: inline-flex;
+    min-height: 2.75rem;
+    align-items: center;
+    color: #f5f4ff;
+    font-size: 0.875rem;
+    font-weight: 600;
+    text-decoration: none;
+}
+
+.app-footer-nav a:hover {
+    text-decoration: underline;
+    text-underline-offset: 0.25em;
+}
+
+.app-footer-nav a:focus-visible {
+    outline: 2px solid #cfccff;
+    outline-offset: 3px;
+}
+
+.app-footer-nav .app-footer-action {
+    gap: 0.6rem;
+    padding-inline: 0.9rem;
+    border-radius: 0.6rem;
+    background: #eae9ff;
+    color: #292a61;
+}
+
+.app-footer-nav .app-footer-action:hover {
+    background: #fff;
+    text-decoration: none;
+}
+
+.app-footer-action i {
+    font-size: 0.8rem;
+}
+
+.app-footer-bottom {
+    gap: 0.25rem 1.5rem;
+    padding-block: 0.95rem;
+    border-top: 1px solid rgba(255, 255, 255, 0.15);
+    font-size: 0.78rem;
 }
 
 .app-panel {
@@ -476,6 +567,11 @@ body {
 }
 
 @media (max-width: 575.98px) {
+    .app-footer-main {
+        display: grid;
+        padding-block: 1.25rem;
+    }
+
     .app-dashboard-hero {
         margin-bottom: 1.25rem;
         padding: 2rem 0;
